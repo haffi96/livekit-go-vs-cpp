@@ -1,0 +1,11 @@
+[
+  {"name": "cam1", "port": 1, "width": 1920, "height": 1080},
+  {"name": "cam2", "port": 2, "width": 1920, "height": 1536},
+  {"name": "cam3", "port": 3, "width": 1920, "height": 1536},
+  {"name": "cam4", "port": 4, "width": 1920, "height": 1080},
+  {"name": "cam5", "port": 5, "width": 1920, "height": 1080},
+  {"name": "cam6", "port": 6, "width": 1920, "height": 1080},
+  {"name": "cam7", "port": 7, "width": 1920, "height": 1080},
+  {"name": "cam8", "port": 8, "width": 1920, "height": 1536},
+  {"name": "cam9", "port": 9, "width": 1920, "height": 1536}
+]

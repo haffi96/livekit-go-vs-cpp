@@ -1,0 +1,12 @@
+# Added by `run.py --view` so viewers on the host can reach the SFU. Everything is published on
+# the host's loopback only. The SFU also offers a 127.0.0.1 candidate (enable_loopback_candidate
+# in the config run.py writes), on media ports that are the same inside and outside the container,
+# so the host's ICE checks reach it through the published ports. It still offers 172.31.77.10 to
+# the publishers, so their path is unchanged.
+services:
+  sfu:
+    command: --config-body "${SFU_CONFIG}"
+    ports:
+      - "127.0.0.1:${VIEW_PORT}:7880"
+      - "127.0.0.1:${VIEW_PORT_TCP}:${VIEW_PORT_TCP}"
+      - "127.0.0.1:${VIEW_PORT_UDP}:${VIEW_PORT_UDP}/udp"

@@ -1,0 +1,59 @@
+# Started by run.py, which sets the variables. No host ports are published.
+name: lk-go-vs-cpp
+
+x-uplink: &uplink
+  cap_add: [NET_ADMIN]
+  entrypoint: [/shape.sh]
+  networks: [cameras, uplink]
+  depends_on: {camera: {condition: service_healthy}, sfu: {condition: service_started}}
+  volumes: ["./shape.sh:/shape.sh:ro", "${RESULTS}:/results"]
+  stop_grace_period: 15s
+
+services:
+  sfu:
+    image: livekit/livekit-server:v1.13.9
+    command: --config-body "${SFU_CONFIG}" --node-ip 172.31.77.10
+    networks: {uplink: {ipv4_address: 172.31.77.10}}
+
+  camera:
+    build: camera
+    command: --cameras ${CAMERA_COUNT}
+    volumes: ["${RESULTS}:/results"]
+    networks: [cameras]
+    healthcheck: {test: [CMD, test, -e, /tmp/serving], interval: 1s, start_period: 20s, start_interval: 1s}
+
+  go-publisher: # LiveKit Go SDK (pion)
+    <<: *uplink
+    build: go
+    environment: &link
+      SFU_IP: 172.31.77.10
+      START_AT: ${START_AT}
+      BASE: ${BASE}
+      DIP: ${DIP}
+      DIP_S: ${DIP_S}
+      PERIOD_S: ${PERIOD_S}
+      CYCLES: ${CYCLES}
+    command: >-
+      publisher -url ws://172.31.77.10:7880 -api-key ${API_KEY} -api-secret ${API_SECRET}
+      -room ${ROOM} -cameras ${GO_CAMERAS}
+
+  cpp-publisher: # LiveKit C++ SDK (libwebrtc)
+    <<: *uplink
+    build: cpp
+    environment: *link
+    command: cpp_publisher ws://172.31.77.10:7880 ${CPP_TOKEN} /results/cpp_stats.csv /results/inputs_cpp.csv ${CPP_CAMERAS}
+
+  receiver:
+    build: go
+    command: >-
+      receiver -url ws://172.31.77.10:7880 -api-key ${API_KEY} -api-secret ${API_SECRET}
+      -room ${ROOM}
+    volumes: ["${RESULTS}:/results"]
+    networks: [uplink]
+    depends_on: [sfu]
+    stop_grace_period: 15s
+
+networks:
+  cameras:
+  uplink:
+    ipam: {config: [{subnet: 172.31.77.0/24}]}

@@ -1,0 +1,107 @@
+diff --git a/examples/local_video/src/subscriber.rs b/examples/local_video/src/subscriber.rs
+index 7b4936ea..72771239 100644
+--- a/examples/local_video/src/subscriber.rs
++++ b/examples/local_video/src/subscriber.rs
+@@ -406,6 +406,18 @@ struct Args {
+     #[arg(long)]
+     participant: Option<String>,
+ 
++    /// Only show the video track with this name; every other track is unsubscribed
++    #[arg(long)]
++    track_name: Option<String>,
++
++    /// Title for the video window; the diagnostics window gets the same title plus " stats"
++    #[arg(long, default_value = "LiveKit Video Subscriber")]
++    window_title: String,
++
++    /// Show the stats in a panel above the video instead of in a separate window
++    #[arg(long)]
++    stats_in_window: bool,
++
+     /// Render received video as soon as possible, trading smoothness for lower latency
+     #[arg(long)]
+     low_latency: bool,
+@@ -1550,6 +1562,8 @@ struct VideoApp {
+     channel_history: Arc<Mutex<VecDeque<[f32; user_data::NUM_CHANNELS]>>>,
+     diagnostics_open: Arc<AtomicBool>,
+     diagnostics_started: Arc<AtomicBool>,
++    diagnostics_title: String,
++    stats_in_window: bool,
+ }
+ 
+ impl VideoApp {
+@@ -1569,7 +1583,7 @@ impl VideoApp {
+         ctx.show_viewport_deferred(
+             diagnostics_viewport_id(),
+             egui::ViewportBuilder::default()
+-                .with_title("LiveKit Subscriber Diagnostics")
++                .with_title(self.diagnostics_title.clone())
+                 .with_inner_size(DIAGNOSTICS_WINDOW_SIZE)
+                 .with_min_inner_size(DIAGNOSTICS_WINDOW_MIN_SIZE),
+             move |ui, viewport_class| {
+@@ -1634,6 +1648,24 @@ impl eframe::App for VideoApp {
+             }
+         }
+ 
++        if self.stats_in_window {
++            let channel_history = self.channel_history.lock().clone();
++            egui::Panel::top("stats")
++                .resizable(true)
++                .default_size(DIAGNOSTICS_WINDOW_SIZE[1])
++                .frame(egui::Frame::NONE.fill(egui::Color32::from_gray(24)))
++                .show(root_ui, |ui| {
++                    paint_subscriber_diagnostics(
++                        ui,
++                        &self.shared,
++                        &self.simulcast,
++                        self.display_timestamp,
++                        &self.subscriber_timing,
++                        &channel_history,
++                    );
++                });
++        }
++
+         egui::CentralPanel::default().frame(egui::Frame::NONE).show(root_ui, |ui| {
+             // Let the native window follow live resize, and letterbox the video instead of
+             // programmatically resizing the window while the user is dragging it.
+@@ -1754,6 +1786,7 @@ async fn run(args: Args, ctrl_c_received: Arc<AtomicBool>) -> Result<()> {
+ 
+     // Subscribe to room events: on first video track, start sink task
+     let allowed_identity = args.participant.clone();
++    let allowed_track = args.track_name.clone();
+     let shared_clone = shared.clone();
+     let frame_slot_events = frame_slot.clone();
+     let video_size_events = video_size.clone();
+@@ -1776,6 +1809,15 @@ async fn run(args: Args, ctrl_c_received: Arc<AtomicBool>) -> Result<()> {
+             debug!("Room event: {:?}", evt);
+             match evt {
+                 RoomEvent::TrackSubscribed { track, publication, participant } => {
++                    if let Some(ref name) = allowed_track {
++                        let wrong_participant = allowed_identity
++                            .as_deref()
++                            .is_some_and(|identity| participant.identity().as_str() != identity);
++                        if wrong_participant || publication.name() != *name {
++                            publication.set_subscribed(false);
++                            continue;
++                        }
++                    }
+                     handle_track_subscribed(
+                         track,
+                         publication,
+@@ -1843,12 +1885,14 @@ async fn run(args: Args, ctrl_c_received: Arc<AtomicBool>) -> Result<()> {
+         viewport,
+         display_timestamp: args.display_timestamp,
+         channel_history,
+-        diagnostics_open: Arc::new(AtomicBool::new(true)),
++        diagnostics_open: Arc::new(AtomicBool::new(!args.stats_in_window)),
+         diagnostics_started: Arc::new(AtomicBool::new(false)),
++        diagnostics_title: format!("{} stats", args.window_title),
++        stats_in_window: args.stats_in_window,
+     };
+     let native_options = viewport_aspect::native_options(None);
+     eframe::run_native(
+-        "LiveKit Video Subscriber",
++        &args.window_title,
+         native_options,
+         Box::new(|_| Ok::<Box<dyn eframe::App>, _>(Box::new(app))),
+     )?;
